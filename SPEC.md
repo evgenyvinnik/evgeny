@@ -206,12 +206,14 @@ make them real buttons.
 | `/projects/<slug>` | One project: write-up, screenshots, links, the timeline entry it came from. |
 | `/links` | Social and contact links, one canonical list. Each account is a window in the interface of the year it was opened, newest first. |
 | `/cv` | Résumé, derived from the same data as the work branch. |
-| `/privacy/` | The privacy policy for the iOS apps, the address given to App Store Connect. No accounts and nothing sent to the developer; ads from Google AdMob and Unity Ads, with the disclosures and links both networks expect. A white Liquid Glass window on the Tahoe wallpaper, under the same header stripe. |
-| `/privacy/little-lantern-math/` | The privacy policy for Little Lantern Math, a paid iPad game: bought once, no ads, no accounts, nothing collected, so the App Store label is Data Not Collected. It covers Apple's part (the purchase, opt-in crash reports) and children, and replaces `/privacy/` for that game. The same window as `/privacy/`. |
+| `/privacy/` | The privacy policy for the ad-supported iOS apps, the address given to App Store Connect for them. No accounts and nothing sent to the developer; ads from Google AdMob and Unity Ads, with the disclosures and links both networks expect. A link labelled *Little Lantern Math privacy policy* sits above the summary. A white Liquid Glass window on the Tahoe wallpaper, under the same header stripe. |
+| `/little-lantern-math/privacy.html` | The privacy policy for Little Lantern Math, an offline math game for ages 6–8 with no ads, accounts or analytics. Word for word the policy the game shows in Settings, so it is copied from the game's repository (`docs/app-store/web/`) as a whole document with its own plain, cream styling, and never reworded here. The build adds only the address tags to its head. |
+| `/little-lantern-math/support.html` | The game's support page: the support email and four short answers. Built the same way, and the two pages link to each other. |
+| `/privacy/little-lantern-math/` | Where the game's first policy was published. It now forwards to `/little-lantern-math/privacy.html`, and the sitemap leaves it out. |
 | `/404` | Terminal-era "bad command or file name". |
 
-Today the timeline is one static page, and `/privacy/` and
-`/privacy/little-lantern-math/` are two more beside it. `/projects` and `/links` are hash routes on the timeline
+Today the timeline is one static page, and `/privacy/` and the two
+`/little-lantern-math/` pages are three more beside it. `/projects` and `/links` are hash routes on the timeline
 (`#/projects`, `#/links`), driven directly on click so the nav works in
 sandboxes that refuse hash navigation. `/projects/<slug>`, `/cv` and
 `/404` are not built yet. When they are, each project page
@@ -319,9 +321,9 @@ TypeScript, and nothing shipped to a visitor but the page itself.
 |---|---|
 | `prototype/index.html` | The whole site in about 2,200 lines: markup, inline styles and one script. It is authored as a Claude Artifact body, with no `<head>`, so the same file publishes as a preview and builds into the deployed page. |
 | `prototype/privacy.html` | The privacy policy, authored as a page body like `index.html`. The build gives it its own head and writes it to `privacy/index.html`. |
-| `prototype/privacy-little-lantern-math.html` | The policy for Little Lantern Math, built the same way to `privacy/little-lantern-math/index.html`. |
+| `prototype/little-lantern-math/` | The game's privacy and support pages, whole documents copied from the game's repository. The build adds their address tags beside the title and writes them to `little-lantern-math/privacy.html` and `support.html`. |
 | `content/entries/*.md` | One Markdown file per entry: a YAML header and paragraphs. See [CONTENT.md](CONTENT.md). |
-| `scripts/build.mjs` | A Node script. It validates every entry and reports every problem at once, injects the entries into the page as JSON, and writes the head, the `<noscript>` copy, `robots.txt` and `sitemap.xml`. It also copies the wallpapers and the share card, and builds the pages that have their own address, listed in its `PAGES`. |
+| `scripts/build.mjs` | A Node script. It validates every entry and reports every problem at once, injects the entries into the page as JSON, and writes the head, the `<noscript>` copy, `robots.txt` and `sitemap.xml`. It also copies the wallpapers and the share card, and builds the pages that have their own address, listed in its `PAGES`, and a forwarding page for each address in `MOVED`. |
 | `scripts/share-image.mjs` | Renders the share card and the home-screen icon with Playwright. |
 | `tests/visual.spec.js` | The Playwright suite, section 10. |
 | `.github/workflows/pages.yml` | Tests every pull request, then builds and deploys `main` to GitHub Pages, section 8. |
@@ -358,8 +360,7 @@ build injects.
 prototype/
   index.html                  the page: markup, styles, the scroll engine
   privacy.html                the privacy policy, built to privacy/
-  privacy-little-lantern-math.html
-                              Little Lantern Math's policy, built to privacy/little-lantern-math/
+  little-lantern-math/        the game's privacy.html and support.html, copied from its repository
   wallpapers/                 the real wallpapers, with their sources and rights
   public/                     share card, touch icon, favicon; copied to the root
 content/entries/*.md          one file per entry
@@ -459,7 +460,7 @@ and nothing translates on scroll.
 one share card, all derived from the entries (section 8). JSON-LD `Person` on the home
 page, a `<noscript>` copy of the timeline's facts for crawlers that run no
 script, and a `sitemap.xml` written by the build that lists the timeline
-and the two privacy policies, the pages with their own title, description and address. When
+and the pages with their own title, description and address: the two privacy policies and the game's support page. When
 projects become real pages, each gets its own title, description, card
 and a `CreativeWork`.
 
@@ -467,9 +468,10 @@ and a `CreativeWork`.
 
 ## 10. Tests
 
-Playwright, five projects, thirty-five tests in each, plus five sharing
+Playwright, five projects, thirty-five tests in each, plus seven sharing
 and search checks that run on desktop only, because the head is the same at
-every size. `npm run test:visual` runs them; `npm run test:visual:update` accepts new
+every size. The checks for the two Little Lantern Math pages open them at
+phone width, where families read them. `npm run test:visual` runs them; `npm run test:visual:update` accepts new
 baselines after a deliberate change.
 
 | Project | Viewport | What it covers |
