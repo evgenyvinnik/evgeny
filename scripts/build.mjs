@@ -1,10 +1,15 @@
 /* Builds evgeny.fyi from its sources.
 
      prototype/index.html    the page, with an empty entries-data block
-     prototype/privacy.html  the privacy policy for the iOS apps, built to privacy/
-     prototype/privacy-little-lantern-math.html
-                             the policy for Little Lantern Math, a paid iPad
-                             game with no ads, built to privacy/little-lantern-math/
+     prototype/privacy.html  the privacy policy for the ad-supported iOS apps,
+                             built to privacy/
+     prototype/little-lantern-math/
+                             the privacy and support pages for Little Lantern
+                             Math, an offline game with no ads, published as
+                             little-lantern-math/privacy.html and support.html.
+                             The policy matches the one the game shows in
+                             Settings, so it is copied from the game's
+                             repository as a whole document, never reworded here
      content/entries/*.md    one Markdown file per timeline entry (CONTENT.md)
      prototype/wallpapers/   photographs, copied next to the page
      prototype/public/       the share card and icons (npm run share-image),
@@ -66,14 +71,31 @@ export const SITE = {
 
 /* Pages with an address of their own beside the timeline. Each is built to a
    real file, so App Store Connect, a crawler or a shared link reaches it
-   directly, which a hash route cannot give. The source is a page body with its
-   <title> in it, like index.html. */
+   directly, which a hash route cannot give. `path` is the address under the
+   site: a folder ending in / is written as its index.html, anything else as
+   that file. The source is either a page body with its <title> in it, like
+   index.html, or a whole document starting with <!doctype>, which keeps its
+   own head and styles and only gains the address tags beside its title. */
 const PAGES = [
-  { src: 'privacy.html', dir: 'privacy/',
-    description: 'How the iOS apps by Evgeny Vinnik handle your data: no accounts, nothing sent to the developer, and ads served by Google AdMob and Unity Ads.' },
-  { src: 'privacy-little-lantern-math.html', dir: 'privacy/little-lantern-math/',
-    description: 'How Little Lantern Math, an iPad game by Evgeny Vinnik, handles your data: a one-time purchase with no ads, no accounts and no data collected.' },
+  { src: 'privacy.html', path: 'privacy/',
+    description: 'How the ad-supported iOS apps by Evgeny Vinnik handle your data: no accounts, nothing sent to the developer, and ads served by Google AdMob and Unity Ads.' },
+  { src: 'little-lantern-math/privacy.html', path: 'little-lantern-math/privacy.html', theme: '#fffaf0',
+    description: 'How Little Lantern Math, an offline math game for ages 6–8 by Evgeny Vinnik, handles information: no accounts, ads or analytics, and saves stay on the device.' },
+  { src: 'little-lantern-math/support.html', path: 'little-lantern-math/support.html', theme: '#fffaf0',
+    description: 'Help with Little Lantern Math, an offline math game for ages 6–8: how to resume a game, find a hint, share a device, and email Evgeny Vinnik.' },
 ];
+
+/* Addresses that were published once and have moved. Each keeps working as a
+   page that forwards to the new address, since a link to it may already be
+   in App Store Connect or someone's bookmarks. Not listed in the sitemap. */
+const MOVED = [
+  { path: 'privacy/little-lantern-math/', to: 'little-lantern-math/privacy.html',
+    title: 'Little Lantern Math privacy policy' },
+];
+
+/** Where a page's path is written, and how far its folder sits below the root. */
+const fileOf = (p) => (p.endsWith('/') ? p + 'index.html' : p);
+const upFrom = (p) => '../'.repeat(p.split('/').length - 1);
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const isPlaceholder = (s) => /\[/.test(s || '');
@@ -164,15 +186,15 @@ function documentFor(page, entries) {
 
 /** A page beside the timeline: its own title, description and address, with
     the site's share card. Its icons are at the site root, above its folder. */
-function pageFor(source, { dir, description }) {
+function pageFor(source, { path: where, description, theme = '#000000' }) {
   const title = titleOf(source);
-  const url = SITE_URL + dir;
-  const up = '../'.repeat(dir.split('/').filter(Boolean).length);
-  const head = [
+  const url = SITE_URL + where;
+  const up = upFrom(where);
+  const tags = [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}">`,
     `<link rel="canonical" href="${esc(url)}">`,
-    '<meta name="theme-color" content="#000000">',
+    `<meta name="theme-color" content="${esc(theme)}">`,
     `<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">`,
     `<link rel="apple-touch-icon" href="${up}apple-touch-icon.png">`,
     '<meta property="og:type" content="website">',
@@ -182,15 +204,35 @@ function pageFor(source, { dir, description }) {
     `<meta property="og:url" content="${esc(url)}">`,
     `<meta property="og:image" content="${esc(SITE_URL + SITE.image.file)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
+  ];
+  if (/^\s*<!doctype html>/i.test(source)) {
+    // a whole document: the tags go where its title was, at its indentation
+    const at = /^([ \t]*)<title>[\s\S]*?<\/title>/m.exec(source);
+    if (!at) throw new Error(`a whole-document page needs a <title> in its head (${where})`);
+    return source.replace(at[0], at[1] + tags.join('\n' + at[1]));
+  }
+  return SKELETON(source.replace(TITLE, ''), tags.join('\n') + '\n');
+}
+
+/** A moved address: a page that forwards to the new one at once, names it as
+    the canonical copy, and still reads as a link where refresh is blocked. */
+function movedFor({ path: where, to, title }) {
+  const href = upFrom(where) + to;
+  const head = [
+    `<title>${esc(title)} has moved</title>`,
+    `<link rel="canonical" href="${esc(SITE_URL + to)}">`,
+    `<meta http-equiv="refresh" content="0; url=${esc(href)}">`,
   ].join('\n') + '\n';
-  return SKELETON(source.replace(TITLE, ''), head);
+  const body = '<main style="max-width:40rem;margin:auto;padding:2rem 1.25rem;font:16px/1.6 system-ui,sans-serif">\n' +
+    `<p>The ${esc(title)} has a new address: <a href="${esc(href)}">${esc(SITE_URL + to)}</a></p>\n</main>`;
+  return SKELETON(body, head);
 }
 
 /* The timeline's routes are hash fragments, so its views share one address.
    The pages beside it have their own. */
 function sitemap() {
   const day = new Date().toISOString().slice(0, 10);
-  const urls = [SITE_URL, ...PAGES.map((p) => SITE_URL + p.dir)];
+  const urls = [SITE_URL, ...PAGES.map((p) => SITE_URL + p.path)];
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map((u) => `  <url><loc>${esc(u)}</loc><lastmod>${day}</lastmod></url>\n`).join('') + '</urlset>\n';
@@ -386,8 +428,14 @@ async function main(argv) {
     await cp(path.join(ROOT, 'prototype', 'public'), outDir, { recursive: true }).catch(() => {});
     for (const p of PAGES) {
       const source = await readFile(path.join(ROOT, 'prototype', p.src), 'utf8');
-      await mkdir(path.join(outDir, p.dir), { recursive: true });
-      await writeFile(path.join(outDir, p.dir, 'index.html'), pageFor(source, p));
+      const file = path.join(outDir, fileOf(p.path));
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, pageFor(source, p));
+    }
+    for (const m of MOVED) {
+      const file = path.join(outDir, fileOf(m.path));
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, movedFor(m));
     }
     await writeFile(path.join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}sitemap.xml\n`);
     await writeFile(path.join(outDir, 'sitemap.xml'), sitemap());

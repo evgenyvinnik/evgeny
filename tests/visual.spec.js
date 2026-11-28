@@ -622,42 +622,73 @@ test.describe('sharing and search', () => {
     // the header stripe leads back to the timeline from one folder down
     expect(p.hrefs).toContain('../');
 
+    // it covers the ad-supported apps, and sends families to the game's own policy first
+    const game = page.getByRole('link', { name: 'Little Lantern Math privacy policy', exact: true });
+    await expect(game).toBeVisible();
+    await expect(game).toHaveAttribute('href', '../little-lantern-math/privacy.html');
+    expect(await game.evaluate((a) => a.getBoundingClientRect().top < innerHeight), 'above the fold').toBe(true);
+    expect((await request.get(await game.evaluate((a) => a.href))).status()).toBe(200);
+
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).toContain('<loc>' + h.canonical + '</loc>');
   });
 
-  test('the Little Lantern Math policy has its own address and names no ad network', async ({ page, request }) => {
+  /* App Store Connect is given these two addresses for the game, and families
+     open them on a phone. The policy is the one the game shows in Settings. */
+  const LANTERN = [
+    { path: '/little-lantern-math/privacy.html', h1: 'Privacy policy', other: 'support.html',
+      headings: ['What the game remembers', 'Who can see your information',
+        'How to erase your information', 'Privacy questions'] },
+    { path: '/little-lantern-math/support.html', h1: 'Little Lantern Math support', other: 'privacy.html',
+      headings: ['How do I start or resume a game?', 'Where can I find a hint?',
+        'Can two people share one device?', 'Where is my progress?'] },
+  ];
+  for (const l of LANTERN) {
+    test(`Little Lantern Math ${l.path.split('/').pop()} has its own address and links to its pair`,
+      async ({ page, request }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const res = await page.goto(l.path);
+      expect(res.status()).toBe(200);
+      const h = await head(page);
+      expect(h.lang).toBe('en');
+      expect(h.title).toMatch(/· Little Lantern Math$/);
+      expect(h.titleInHead).toBe(true);
+      expect(h.description?.length).toBeGreaterThanOrEqual(70);
+      expect(h.description.length).toBeLessThanOrEqual(160);
+      expect(h.canonical).toBe('https://evgeny.fyi' + l.path);
+      expect(h.og['og:url'], 'the card and the canonical address agree').toBe(h.canonical);
+
+      const p = await page.evaluate(() => ({
+        h1: document.querySelector('h1')?.textContent,
+        h2: [...document.querySelectorAll('h2')].map((n) => n.textContent),
+        text: document.body.textContent,
+        mail: [...document.querySelectorAll('a[href^="mailto:"]')].map((a) => a.getAttribute('href')),
+        wide: document.documentElement.scrollWidth > innerWidth,
+      }));
+      expect(p.h1).toBe(l.h1);
+      expect(p.h2).toEqual(l.headings);
+      expect(p.text).toContain('Little Lantern Math');
+      expect(p.text).toContain('Evgeny Vinnik');
+      expect(p.text, 'a game with no ads names no ad network').not.toMatch(/AdMob|Unity|Google/);
+      expect(p.wide, 'nothing scrolls sideways on a phone').toBe(false);
+      // every address on either page is the support mailbox
+      expect(p.mail.every((m) => m === 'mailto:evgenyvinnik@gmail.com')).toBe(true);
+      if (l.other === 'privacy.html') expect(p.mail).toEqual(['mailto:evgenyvinnik@gmail.com']);
+
+      const pair = page.locator(`footer a[href="${l.other}"]`);
+      await expect(pair).toContainText('Little Lantern Math');
+      expect((await request.get(await pair.evaluate((a) => a.href))).status()).toBe(200);
+
+      const sitemap = await (await request.get('/sitemap.xml')).text();
+      expect(sitemap).toContain('<loc>' + h.canonical + '</loc>');
+    });
+  }
+
+  test('the old Little Lantern Math address forwards to the policy', async ({ page, request }) => {
     await page.goto('/privacy/little-lantern-math/');
-    const h = await head(page);
-    expect(h.lang).toBe('en');
-    expect(h.title).toBe('Privacy Policy for Little Lantern Math');
-    expect(h.titleInHead, 'the title belongs in the head').toBe(true);
-    expect(h.titleInBody, 'and only there').toBe(false);
-    expect(h.description?.length).toBeGreaterThanOrEqual(70);
-    expect(h.description.length).toBeLessThanOrEqual(160);
-    expect(h.canonical).toMatch(/^https:\/\/\S+\/privacy\/little-lantern-math\/$/);
-    expect(h.og['og:url'], 'the card and the canonical address agree').toBe(h.canonical);
-
-    const p = await page.evaluate(() => ({
-      h1: document.querySelector('h1')?.textContent,
-      effective: document.querySelector('.meta')?.textContent,
-      text: document.querySelector('.doc')?.textContent,
-      hrefs: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')),
-      wallpaper: getComputedStyle(document.body, '::before').backgroundImage,
-    }));
-    expect(p.h1).toBe('Privacy Policy');
-    expect(p.effective).toMatch(/^Effective \d{1,2} \w+ \d{4}$/);
-    expect(p.text).toContain('Data Not Collected');
-    expect(p.text, 'a paid game with no ads names no ad network').not.toMatch(/AdMob|Unity|Google/);
-    expect(p.hrefs).toContain('https://www.apple.com/legal/privacy/');
-    expect(p.hrefs.some((u) => u.startsWith('mailto:'))).toBe(true);
-    // two folders down: the header stripe climbs twice, the ad-supported policy once
-    expect(p.hrefs).toContain('../../');
-    expect(p.hrefs).toContain('../');
-    expect(p.wallpaper).toContain('/wallpapers/glass.jpg');
-    expect((await request.get(new URL('../../wallpapers/glass.jpg', page.url()).href)).ok()).toBe(true);
-
+    await page.waitForURL('**/little-lantern-math/privacy.html');
+    await expect(page.locator('h1')).toHaveText('Privacy policy');
     const sitemap = await (await request.get('/sitemap.xml')).text();
-    expect(sitemap).toContain('<loc>' + h.canonical + '</loc>');
+    expect(sitemap, 'only the new address is listed').not.toContain('/privacy/little-lantern-math/');
   });
 });
